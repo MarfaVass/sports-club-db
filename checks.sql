@@ -1,8 +1,23 @@
 -- ============================================================
 -- Спортивный клуб — проверочные запросы (SQLite 3)
--- Дата «сегодня» в запросах берётся из date('now'),
--- данные собраны вокруг 2026-12-05.
+-- Дата проверки задаётся ПАРАМЕТРОМ, а не date('now'):
+-- благодаря этому результаты одни и те же в любой день запуска.
+-- Меняется дата в одном месте — см. таблицу params ниже
+-- (данные в seed.sql собраны вокруг 2026-12-05).
+--
+-- Как работает: params — временная таблица «имя = значение»,
+-- запросы достают дату скалярным подзапросом
+--   (SELECT value FROM params WHERE key = 'check_date')
+-- Это самый переносимый способ параметризации: скрипт работает
+-- и в DBeaver, и в sqlite3 CLI без привязок переменных.
 -- ============================================================
+
+DROP TABLE IF EXISTS params;  -- temp при перезапуске того же коннекта
+CREATE TEMP TABLE params (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+INSERT INTO params (key, value) VALUES ('check_date', '2026-12-05');
 
 -- ---------- 1. Кто сейчас имеет активный абонемент ----------
 SELECT m.full_name,
@@ -12,7 +27,8 @@ SELECT m.full_name,
 FROM memberships ms
 JOIN members           m  ON m.id  = ms.member_id
 JOIN membership_types  mt ON mt.id = ms.type_id
-WHERE date('now') BETWEEN ms.start_date AND ms.end_date
+WHERE (SELECT value FROM params WHERE key = 'check_date')
+          BETWEEN ms.start_date AND ms.end_date
 ORDER BY ms.end_date;
 -- Ожидаем: Елена Волкова (до 2026-12-25), Анна Морозова (до 2026-12-10),
 -- Иван Петров (годовой, до 2027-01-14), Никита Романов (до 2026-12-30).
@@ -44,7 +60,8 @@ SELECT m.id,
 FROM members m
 LEFT JOIN visits v ON v.member_id = m.id
 GROUP BY m.id, m.full_name
-HAVING last_visit IS NULL OR last_visit < date('now', '-30 days')
+HAVING last_visit IS NULL
+    OR last_visit < date((SELECT value FROM params WHERE key = 'check_date'), '-30 days')
 ORDER BY last_visit;
 -- Ожидаем: Сергей Иванов (2026-10-20), Никита Романов (2026-10-20),
 -- Татьяна Ким (NULL — ни разу не посещала).
@@ -109,9 +126,10 @@ SELECT m.full_name       AS member,
        ms.start_date,
        ms.end_date,
        CASE
-           WHEN date('now') >= ms.start_date AND date('now') <= ms.end_date
+           WHEN date((SELECT value FROM params WHERE key = 'check_date')) >= ms.start_date
+                AND date((SELECT value FROM params WHERE key = 'check_date')) <= ms.end_date
                THEN 'active'
-           WHEN date('now') <  ms.start_date
+           WHEN date((SELECT value FROM params WHERE key = 'check_date')) <  ms.start_date
                THEN 'not_started_yet'
            ELSE 'expired'
        END               AS status

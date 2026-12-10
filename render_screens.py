@@ -12,14 +12,18 @@ OUT = os.path.join(BASE, "screenshots")
 os.makedirs(OUT, exist_ok=True)
 conn = sqlite3.connect(os.path.join(BASE, "sports.db"))
 
+# Дата проверки — параметр, чтобы результаты не зависели от текущей даты
+# (замечание ревьюера: date('now') даёт разные результаты после смены даты).
+CHECK_DATE = "2026-12-05"
+
 QUERIES = [
     ("01_active_memberships",
-     "1. Активные абонементы на текущую дату",
-     """SELECT m.full_name, mt.name AS membership_type, ms.start_date, ms.end_date
+     f"1. Активные абонементы на дату проверки ({CHECK_DATE})",
+     f"""SELECT m.full_name, mt.name AS membership_type, ms.start_date, ms.end_date
         FROM memberships ms
         JOIN members m ON m.id = ms.member_id
         JOIN membership_types mt ON mt.id = ms.type_id
-        WHERE date('now') BETWEEN ms.start_date AND ms.end_date
+        WHERE date('{CHECK_DATE}') BETWEEN ms.start_date AND ms.end_date
         ORDER BY ms.end_date"""),
     ("02_bookings_by_date",
      "2. Записаны на занятия, по датам",
@@ -83,10 +87,10 @@ QUERIES = [
         GROUP BY c.id
         ORDER BY fill_pct DESC, c.starts_at"""),
     ("09_membership_status",
-     "9. Статус абонемента каждого участника (доп.)",
-     """SELECT m.full_name AS member, mt.name AS membership_type, ms.start_date, ms.end_date,
-               CASE WHEN date('now') >= ms.start_date AND date('now') <= ms.end_date THEN 'active'
-                    WHEN date('now') < ms.start_date THEN 'not_started_yet'
+     f"9. Статус абонемента каждого участника на {CHECK_DATE} (доп.)",
+     f"""SELECT m.full_name AS member, mt.name AS membership_type, ms.start_date, ms.end_date,
+               CASE WHEN date('{CHECK_DATE}') >= ms.start_date AND date('{CHECK_DATE}') <= ms.end_date THEN 'active'
+                    WHEN date('{CHECK_DATE}') < ms.start_date THEN 'not_started_yet'
                     ELSE 'expired' END AS status
         FROM members m
         JOIN memberships ms ON ms.member_id = m.id
